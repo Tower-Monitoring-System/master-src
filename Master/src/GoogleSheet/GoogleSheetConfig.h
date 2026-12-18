@@ -7,7 +7,7 @@ namespace GoogleSheetConfig {
 
 // Thay hai gia tri REPLACE_* sau khi deploy Google Apps Script Web App.
 constexpr char SCRIPT_URL[] =
-    "https://script.google.com/macros/s/AKfycbwrAbRWXss1oLYyvL5FaFSbFAb13U5BRfvYgPIUNiCPNspENL1kW7wYkKdt2sTOVJs/exec";
+    "https://script.google.com/macros/s/AKfycbyjs1nUwfbzD2DOXQffsZXdvsQ1tN7uQ6UO06_q2PvBU_-E_iz8VWRyMiCSQfW7TXDC/exec";
 constexpr char SHARED_SECRET[] = "ph5CC7YKt8QIZelCsIcAg5TGovQtTtjR/QHboHMF1Os=";
 constexpr char TOWER_ID[] = "TWR-01";
 constexpr uint16_t NODE_ID = 1U;
