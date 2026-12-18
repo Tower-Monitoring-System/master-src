@@ -16,7 +16,8 @@ constexpr uint8_t FLAG_Z_VALID = 1U << 2;
 constexpr uint8_t FLAG_TEMPERATURE_VALID = 1U << 3;
 constexpr uint8_t FLAG_BATTERY_VALID = 1U << 4;
 // X/Y/Z dung cung bo du lieu MPU6050 dang hien thi tren OLED Node:
-// X=Roll, Y=Pitch, Z=Yaw. Bit nay giu nguyen vi tri tren wire protocol.
+// X=Roll, Y=Pitch, Z=Spatial Tilt
+// Absolute angles from Node MPU6050
 constexpr uint8_t FLAG_FAST_ORIENTATION = 1U << 5;
 
 constexpr uint8_t ACK_ACCEPTED = 0U;
