@@ -40,10 +40,7 @@ struct MasterDashboardState {
 };
 
 /**
- * Hieu ung trang thai ket noi cho OLED SH1106 1.3 inch (128x64).
- *
- * Thu vien chi hien thi trang thai. Sketch chinh van chiu trach nhiem ket noi,
- * ngat ket noi va khoi dong lai phan cung Wi-Fi/LoRa.
+ * Keep SH1106 rendering independent of Wi-Fi and LoRa connection ownership.
  */
 class Wifi_Lora_Connect_Effect {
 public:
@@ -62,8 +59,6 @@ public:
   void Disconnect(ConnectionType type = ConnectionType::WIFI);
   void RestartESP32(ConnectionType type = ConnectionType::WIFI);
 
-  // Giao dien chinh cua Master. Cac truong LoRa/node da san sang de cap nhat
-  // khi module AS32-TTL-100 duoc tich hop sau nay.
   void MasterDashboard(const MasterDashboardState &state);
 
   void clear();

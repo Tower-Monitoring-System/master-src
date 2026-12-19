@@ -54,8 +54,7 @@ void MasterLoRaManager::update(uint32_t now) {
     return;
   }
 
-  // Luon doc UART truoc, ke ca khi dang cho/sending ACK. Khong co readBytes,
-  // String hay timeout blocking trong receive path.
+  // Drain RX during ACK processing so pending retries cannot fill the UART buffer.
   processSerial(now);
   monitorAckTransmission(now);
   sendPendingAck(now);
@@ -94,9 +93,7 @@ bool MasterLoRaManager::markTelemetryConsumed(uint16_t nodeId,
     return false;
   }
 
-  // Chi ghi nho de-dup va ACK sau khi lop tren da chap nhan mau
-  // (thong thuong la sau khi enqueue NVS thanh cong). Nhu vay Node khong
-  // nhan ACK cho mot mau ma Master chua giu duoc trong queue.
+  // Wait for the consumer's decision so retryable queue failures leave the packet unacknowledged.
   if (!isDuplicate(nodeId, messageId)) {
     remember(nodeId, messageId);
   }
@@ -187,13 +184,11 @@ void MasterLoRaManager::handleData(const DataPacket &packet, uint32_t now) {
     return;
   }
 
-  // Chi co mot Node hien tai. Neu mau truoc van chua enqueue duoc vao
-  // persistent queue thi khong duoc ghi de va cung khong ACK mau moi.
-  // Node se retry thay vi Master im lang lam mat mau da nhan truoc do.
+  // Keep the pending packet intact under queue backpressure so the Node can retry the new packet.
   if (_newTelemetry) {
     if (_latestTelemetry.nodeId == packet.nodeId &&
         _latestTelemetry.messageId == packet.messageId) {
-      Serial.printf("[LORA] ID=%lu RETRY; dang cho persistent queue\n",
+      Serial.printf("[LORA] ID=%lu RETRY; waiting for persistent queue\n",
                     static_cast<unsigned long>(packet.messageId));
     } else {
       Serial.printf("[LORA] ID=%lu BUSY; pending ID=%lu, no ACK\n",

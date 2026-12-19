@@ -55,19 +55,19 @@ bool GoogleSheetUploader::begin() {
 
   _mutex = xSemaphoreCreateMutex();
   if (_mutex == nullptr) {
-    Serial.println("[GSHEET] Khong tao duoc queue mutex");
+    Serial.println("[GSHEET] Queue mutex creation failed");
     _state = GoogleSheetUploadState::CONFIG_ERROR;
     return false;
   }
 
   if (!_preferences.begin(PREFERENCES_NAMESPACE, false)) {
-    Serial.println("[GSHEET] Khong mo duoc NVS persistent queue");
+    Serial.println("[GSHEET] Could not open the persistent NVS queue");
     _state = GoogleSheetUploadState::CONFIG_ERROR;
     return false;
   }
 
   if (!loadQueue()) {
-    Serial.println("[GSHEET] Persistent queue khoi tao that bai");
+    Serial.println("[GSHEET] Persistent queue initialization failed");
     _state = GoogleSheetUploadState::CONFIG_ERROR;
     return false;
   }
@@ -75,7 +75,7 @@ bool GoogleSheetUploader::begin() {
   _configured = validateConfiguration();
   if (!_configured) {
     Serial.println(
-        "[GSHEET] CHUA CAU HINH: cap nhat SCRIPT_URL va SHARED_SECRET");
+        "[GSHEET] Configuration incomplete: SCRIPT_URL or SHARED_SECRET is invalid");
     _state = GoogleSheetUploadState::CONFIG_ERROR;
   }
 
@@ -83,13 +83,13 @@ bool GoogleSheetUploader::begin() {
       taskEntry, "GoogleSheetUpload", TASK_STACK_SIZE, this, 1, &_taskHandle,
       0);
   if (taskCreated != pdPASS) {
-    Serial.println("[GSHEET] Khong tao duoc uploader task");
+    Serial.println("[GSHEET] Uploader task creation failed");
     _state = GoogleSheetUploadState::CONFIG_ERROR;
     return false;
   }
 
   _started = true;
-  Serial.printf("[GSHEET] Queue san sang, pending=%u/%u\n",
+  Serial.printf("[GSHEET] Queue ready, pending=%u/%u\n",
                 static_cast<unsigned>(_pendingCount),
                 static_cast<unsigned>(MAX_QUEUE_RECORDS));
   return true;
@@ -155,7 +155,7 @@ bool GoogleSheetUploader::clearQueue() {
 
   if (!_preferences.clear()) {
     unlock();
-    Serial.println("[QUEUE] CLEAR FAILED: loi NVS");
+    Serial.println("[QUEUE] CLEAR FAILED: NVS error");
     return false;
   }
 
@@ -287,13 +287,13 @@ void GoogleSheetUploader::taskLoop() {
         continue;
       }
       if (removeResult == RemoveFrontResult::STALE) {
-        Serial.printf("[GSHEET] firstID=%lu queue da CLEAR sau khi gui\n",
+        Serial.printf("[GSHEET] firstID=%lu queue cleared after send\n",
                       static_cast<unsigned long>(firstMessageId));
         retryDelayMs = _config.initialRetryMs;
         continue;
       }
       Serial.printf(
-          "[GSHEET] firstID=%lu NVS dequeue failed after %u/%u; retry phan con lai\n",
+          "[GSHEET] firstID=%lu NVS dequeue failed after %u/%u; retrying remaining records\n",
           static_cast<unsigned long>(firstMessageId),
           static_cast<unsigned>(removedCount),
           static_cast<unsigned>(operationCount));
@@ -303,7 +303,7 @@ void GoogleSheetUploader::taskLoop() {
     }
 
     _state = GoogleSheetUploadState::FAILED;
-    Serial.printf("[GSHEET] firstID=%lu Retry sau %lu ms\n",
+    Serial.printf("[GSHEET] firstID=%lu Retry in %lu ms\n",
                   static_cast<unsigned long>(firstMessageId),
                   static_cast<unsigned long>(retryDelayMs));
     waitForTaskSignal(retryDelayMs);
@@ -340,7 +340,7 @@ bool GoogleSheetUploader::loadQueue() {
             ? _preferences.getBytes(key, &record, sizeof(record))
             : 0U;
     if (loaded != sizeof(record) || !isRecordValid(record)) {
-      Serial.printf("[GSHEET] Xoa queue slot hong: %s\n", key);
+      Serial.printf("[GSHEET] Removing corrupt queue slot: %s\n", key);
       _preferences.remove(key);
       continue;
     }
@@ -567,7 +567,7 @@ GoogleSheetUploader::prepareSnapshotTimestamps(uint8_t recordCount,
     }
 
     entry.record.sampleEpoch = recoveredSampleTime;
-    Serial.printf("[GSHEET] ID=%lu khoi phuc timestamp tu NTP\n",
+    Serial.printf("[GSHEET] ID=%lu timestamp recovered from NTP\n",
                   static_cast<unsigned long>(entry.messageId));
   }
   return PrepareSnapshotResult::READY;
@@ -674,7 +674,7 @@ bool GoogleSheetUploader::uploadPayload(const String &payload,
 
   String path;
   if (!extractScriptPath(path)) {
-    Serial.println("[GSHEET] SCRIPT_URL khong hop le");
+    Serial.println("[GSHEET] Invalid SCRIPT_URL");
     return false;
   }
 
@@ -693,7 +693,7 @@ bool GoogleSheetUploader::uploadPayload(const String &payload,
   } else if (_config.allowInsecureTls) {
     secureClient.setInsecure();
   } else {
-    Serial.println("[GSHEET] TLS root certificate chua duoc cau hinh");
+    Serial.println("[GSHEET] TLS root certificate is missing");
     return false;
   }
 
@@ -771,8 +771,7 @@ bool GoogleSheetUploader::uploadPayload(const String &payload,
     return false;
   }
 
-  // Fire-and-forget: flush() va dong TLS ngay sau khi write du request.
-  // Tuyet doi khong available(), read(), HTTP status hay parse JSON response.
+  // End at the TLS write boundary so response latency cannot delay queue processing.
   secureClient.flush();
   secureClient.stop();
   return true;

@@ -12,7 +12,7 @@
 
 #include <Arduino.h>
 
-// English-only captive portal UI stored in flash (PROGMEM).
+// Keep the portal page in flash to limit heap use during provisioning.
 static const char EWP_PORTAL_HTML[] PROGMEM = R"EWPHTML(
 <!doctype html>
 <html lang="en">

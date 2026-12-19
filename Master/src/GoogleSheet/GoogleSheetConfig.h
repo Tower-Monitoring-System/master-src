@@ -5,20 +5,18 @@
 
 namespace GoogleSheetConfig {
 
-// Thay hai gia tri REPLACE_* sau khi deploy Google Apps Script Web App.
+// SCRIPT_URL and SHARED_SECRET must match the deployed Apps Script Web App.
 constexpr char SCRIPT_URL[] =
     "https://script.google.com/macros/s/AKfycbyjs1nUwfbzD2DOXQffsZXdvsQ1tN7uQ6UO06_q2PvBU_-E_iz8VWRyMiCSQfW7TXDC/exec";
 constexpr char SHARED_SECRET[] = "ph5CC7YKt8QIZelCsIcAg5TGovQtTtjR/QHboHMF1Os=";
 constexpr char TOWER_ID[] = "TWR-01";
 constexpr uint16_t NODE_ID = 1U;
 
-// De rong ROOT_CERTIFICATE de dung TLS insecure trong giai doan thu nghiem.
-// Khi trien khai chinh thuc, nen gan CA hop le va dat ALLOW_INSECURE_TLS=false.
+// For certificate verification, provide the trusted CA and disable ALLOW_INSECURE_TLS.
 constexpr char ROOT_CERTIFICATE[] = "";
 constexpr bool ALLOW_INSECURE_TLS = true;
 
-// CONNECT timeout gioi han TCP/TLS handshake; WRITE timeout gioi han rieng
-// cho moi lan gui tron header hoac payload. Uploader khong co response timeout.
+// Separate deadlines bound DNS/TCP/TLS setup and each complete header or payload write.
 constexpr uint32_t CONNECT_TIMEOUT_MS = 5000UL;
 constexpr uint32_t WRITE_TIMEOUT_MS = 8000UL;
 constexpr uint32_t INITIAL_RETRY_MS = 5000UL;

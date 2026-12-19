@@ -5,7 +5,7 @@
 
 namespace TowerLoRaProtocol {
 
-constexpr uint16_t MAGIC = 0x4C54U;  // "TL" tren duong truyen little-endian.
+constexpr uint16_t MAGIC = 0x4C54U;  // Little-endian bytes spell "TL" for stream synchronization.
 constexpr uint8_t VERSION = 1U;
 constexpr uint8_t DATA_TYPE = 1U;
 constexpr uint8_t ACK_TYPE = 2U;
@@ -15,9 +15,7 @@ constexpr uint8_t FLAG_Y_VALID = 1U << 1;
 constexpr uint8_t FLAG_Z_VALID = 1U << 2;
 constexpr uint8_t FLAG_TEMPERATURE_VALID = 1U << 3;
 constexpr uint8_t FLAG_BATTERY_VALID = 1U << 4;
-// X/Y/Z dung cung bo du lieu MPU6050 dang hien thi tren OLED Node:
-// X=Roll, Y=Pitch, Z=Spatial Tilt
-// Absolute angles from Node MPU6050
+// Keep the Node's angle contract across delivery: roll X, legacy pitch Y, absolute tilt Z.
 constexpr uint8_t FLAG_FAST_ORIENTATION = 1U << 5;
 
 constexpr uint8_t ACK_ACCEPTED = 0U;
@@ -68,7 +66,7 @@ enum class ParseResult : uint8_t {
   INVALID
 };
 
-// Parser theo byte, khong cap phat heap va tu dong dong bo lai theo MAGIC.
+// Bounded buffering allows recovery from corrupt UART input without heap allocation.
 class PacketParser {
 public:
   PacketParser();

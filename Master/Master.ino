@@ -66,7 +66,6 @@ bool queueClearButtonLongPressHandled = false;
 uint32_t queueClearButtonLastTransitionAt = 0;
 uint32_t queueClearButtonPressedAt = 0;
 
-// Trang thai dashboard duoc cap nhat tu LoRa manager va Google Sheet uploader.
 MasterDashboardState masterDashboardState = {
     0,
     LoraDisplayState::STANDBY,
@@ -106,9 +105,9 @@ void setup() {
 
   if (!connectionDisplay.begin(OLED_SDA_PIN, OLED_SCL_PIN,
                                OLED_I2C_ADDRESS)) {
-    Serial.println("[OLED] Khong tim thay OLED SH1106 tai dia chi 0x3C.");
+    Serial.println("[OLED] SH1106 OLED not found at address 0x3C.");
   } else {
-    Serial.println("[OLED] Khoi tao OLED SH1106 thanh cong.");
+    Serial.println("[OLED] SH1106 OLED ready.");
     connectionDisplay.ConnectingEffect(ConnectionType::WIFI);
   }
 
@@ -117,14 +116,13 @@ void setup() {
   syncLoRaDashboardState();
   syncGoogleSheetDashboardState();
 
-  // Cau hinh dia chi SoftAP cua Config Portal qua API thu vien. Khong cho
-  // phep am tham quay ve IP mac dinh 192.168.4.1 neu cau hinh that bai.
+  // Require the configured AP address so setup failure cannot expose a different endpoint.
   wifiPortalIpConfigured = wifiPortal.setPortalIP(WIFI_PORTAL_IP);
   if (!wifiPortalIpConfigured) {
-    Serial.print("[WIFI] Cau hinh Portal IP that bai: ");
+    Serial.print("[WIFI] Portal IP configuration failed: ");
     Serial.println(wifiPortal.lastError());
   } else {
-    Serial.print("[WIFI] Portal IP da cau hinh: ");
+    Serial.print("[WIFI] Configured portal IP: ");
     Serial.println(wifiPortal.portalIP());
   }
 
@@ -132,7 +130,7 @@ void setup() {
   if (!wifiPortal.setConnectionRetryPolicy(
           WIFI_CONNECTION_RETRY_COUNT, WIFI_RETRY_INTERVAL_MS,
           WIFI_MAX_RETRY_INTERVAL_MS)) {
-    Serial.print("[WIFI] Cau hinh retry that bai: ");
+    Serial.print("[WIFI] Retry configuration failed: ");
     Serial.println(wifiPortal.lastError());
   }
   wifiPortal.onCredentialsSaved([]() { completeWifiProvisioning(); });
@@ -146,21 +144,21 @@ void setup() {
   wifiPortal.setAutoReconnect(true);
   if (hasSavedWifi) {
     Serial.println(
-        "[WIFI] Da co credentials trong NVS; cho ket noi non-blocking...");
+        "[WIFI] Saved credentials found; connection pending.");
   } else {
-    Serial.println("[WIFI] Chua co credentials trong NVS.");
+    Serial.println("[WIFI] No Wi-Fi credentials in NVS.");
     startWifiConfigPortal(0U);
   }
 }
 
 void loop() {
-  // Luon phuc vu LoRa truoc, ke ca khi mat Wi-Fi hoac Config Portal dang mo.
+  // Service LoRa first to preserve ACK timing during outages and provisioning.
   const uint32_t loopNow = millis();
   masterLoRa.update(loopNow);
   captureNewTelemetry();
   handleQueueClearButton(loopNow);
 
-  // ESP32WiFiPortal la noi duy nhat quan ly WiFiEvent, ket noi va reconnect.
+  // A single Wi-Fi state machine keeps connection and reconnect decisions consistent.
   wifiPortal.process();
   const uint32_t wifiNow = millis();
   serviceWifiProvisioning(wifiNow);
@@ -169,14 +167,13 @@ void loop() {
   syncGoogleSheetDashboardState();
   updateWifiStateAndDisplay(wifiNow);
 
-  // yield() chi nhuong quyen xu ly, khong tao thoi gian cho nhu delay().
   yield();
 }
 
 bool startWifiConfigPortal(uint32_t timeoutMs) {
   if (!wifiPortalIpConfigured) {
     Serial.println(
-        "[WIFI] Khong mo Config Portal vi Portal IP 200.5.29.8 chua duoc cau hinh");
+        "[WIFI] Portal unavailable because IP 200.5.29.8 was not configured.");
     return false;
   }
 
@@ -188,7 +185,7 @@ bool startWifiConfigPortal(uint32_t timeoutMs) {
 
   if (!wifiPortal.startConfigPortalAsync(WIFI_PORTAL_SSID, nullptr,
                                           timeoutMs)) {
-    Serial.print("[WIFI] Khong the mo Config Portal: ");
+    Serial.print("[WIFI] Could not start the configuration portal: ");
     Serial.println(wifiPortal.lastError());
     scheduleWifiProvisioningRetry(millis());
     return false;
@@ -197,9 +194,9 @@ bool startWifiConfigPortal(uint32_t timeoutMs) {
   wifiPortalRetryScheduled = false;
   wifiPortalRetryAt = 0U;
 
-  Serial.print("[WIFI] Config Portal san sang: ");
+  Serial.print("[WIFI] Configuration portal ready: ");
   Serial.print(wifiPortal.portalSSID());
-  Serial.print(" tai http://");
+  Serial.print(" at http://");
   Serial.println(wifiPortal.portalIP());
   return true;
 }
@@ -211,8 +208,7 @@ void serviceWifiProvisioning(uint32_t now) {
     return;
   }
 
-  // Neu Portal van dang phuc vu user/candidate thi tuyet doi khong restart.
-  // Candidate chi duoc xem la provisioned sau callback save/connected.
+  // Restarting an active portal would interrupt candidate credential validation.
   if (wifiPortal.isPortalActive()) {
     wifiPortalRetryScheduled = false;
     wifiPortalRetryAt = 0U;
@@ -234,7 +230,7 @@ void serviceWifiProvisioning(uint32_t now) {
 
   wifiPortalRetryScheduled = false;
   wifiPortalRetryAt = 0U;
-  Serial.println("[WIFI] Thu mo lai Config Portal cho provisioning...");
+  Serial.println("[WIFI] Retrying the configuration portal for provisioning.");
   startWifiConfigPortal(0U);
 }
 
@@ -247,7 +243,7 @@ void scheduleWifiProvisioningRetry(uint32_t now) {
 
   wifiPortalRetryAt = now + WIFI_PROVISIONING_RETRY_MS;
   wifiPortalRetryScheduled = true;
-  Serial.printf("[WIFI] Se thu lai Config Portal sau %lu ms.\n",
+  Serial.printf("[WIFI] Configuration portal retry in %lu ms.\n",
                 static_cast<unsigned long>(WIFI_PROVISIONING_RETRY_MS));
 }
 
@@ -259,7 +255,7 @@ void completeWifiProvisioning() {
   wifiProvisioningRequired = false;
   wifiPortalRetryScheduled = false;
   wifiPortalRetryAt = 0U;
-  Serial.println("[WIFI] Provisioning hoan tat; huy retry Config Portal.");
+  Serial.println("[WIFI] Provisioning complete; portal retry cancelled.");
 }
 
 void updateWifiStateAndDisplay(uint32_t now) {
@@ -270,7 +266,7 @@ void updateWifiStateAndDisplay(uint32_t now) {
   if (connected && (!wifiWasConnected || callbackReportedConnection)) {
     wifiEverConnected = true;
     wifiConnectedAt = now;
-    Serial.println("[WIFI] Da ket noi va nhan IP.");
+    Serial.println("[WIFI] Connected with an IP address.");
     Serial.print("[WIFI] IP: ");
     Serial.println(WiFi.localIP());
     Serial.print("[WIFI] MAC: ");
@@ -279,7 +275,7 @@ void updateWifiStateAndDisplay(uint32_t now) {
     Serial.print(WiFi.RSSI());
     Serial.println(" dBm");
   } else if (!connected && wifiWasConnected) {
-    Serial.println("[WIFI] Mat ket noi; portal se tu reconnect non-blocking.");
+    Serial.println("[WIFI] Connection lost; background reconnect enabled.");
   }
   wifiWasConnected = connected;
 
@@ -287,8 +283,7 @@ void updateWifiStateAndDisplay(uint32_t now) {
     startNtpIfNeeded();
   }
 
-  // Portal van active trong luc thu candidate; candidate phai uu tien hieu
-  // ung Connecting, con luc cho user thi hien thi AP Config Portal rieng.
+  // Prioritize the connecting state so the active AP does not mask candidate progress.
   if (wifiPortal.isPortalActive()) {
     if (wifiPortal.isPortalConnectionAttemptActive()) {
       connectionDisplay.ConnectingEffect(ConnectionType::WIFI);
@@ -326,7 +321,7 @@ void startNtpIfNeeded() {
   configTime(GMT_OFFSET_SECONDS, DAYLIGHT_OFFSET_SECONDS, NTP_SERVER_1,
              NTP_SERVER_2);
   ntpStarted = true;
-  Serial.println("[NTP] Da bat dau dong bo thoi gian UTC+7.");
+  Serial.println("[NTP] Started time synchronization for UTC+7.");
 }
 
 bool isNtpTimeSynchronized() {
@@ -369,12 +364,12 @@ void captureNewTelemetry() {
       consumeTelemetry = true;
       break;
     case TelemetryEnqueueResult::DUPLICATE:
-      Serial.printf("[QUEUE] ID=%lu da ton tai, khong enqueue trung\n",
+      Serial.printf("[QUEUE] ID=%lu already queued; duplicate ignored\n",
                     static_cast<unsigned long>(telemetry.messageId));
       consumeTelemetry = true;
       break;
     case TelemetryEnqueueResult::FULL:
-      Serial.printf("[QUEUE] ID=%lu FAILED: queue day, giu nguyen %u mau cu\n",
+      Serial.printf("[QUEUE] ID=%lu FAILED: queue full; retaining %u pending records\n",
                     static_cast<unsigned long>(telemetry.messageId),
                     static_cast<unsigned>(googleSheetUploader.pendingCount()));
       queueEnqueueRetryAt = now + QUEUE_ENQUEUE_RETRY_MS;
@@ -386,7 +381,7 @@ void captureNewTelemetry() {
       break;
     case TelemetryEnqueueResult::STORAGE_ERROR:
     default:
-      Serial.printf("[QUEUE] ID=%lu FAILED: loi NVS\n",
+      Serial.printf("[QUEUE] ID=%lu FAILED: NVS error\n",
                     static_cast<unsigned long>(telemetry.messageId));
       queueEnqueueRetryAt = now + QUEUE_ENQUEUE_RETRY_MS;
       queueEnqueueRetryScheduled = true;
@@ -460,7 +455,7 @@ void handleQueueClearButton(uint32_t now) {
       !queueClearButtonLongPressHandled &&
       now - queueClearButtonPressedAt >= WIFI_PORTAL_BUTTON_HOLD_MS) {
     queueClearButtonLongPressHandled = true;
-    Serial.println("[BUTTON] Giu 3 giay -> mo Config Portal.");
+    Serial.println("[BUTTON] Long press requested the configuration portal.");
     startWifiConfigPortal(ON_DEMAND_PORTAL_TIMEOUT_MS);
   }
 }
